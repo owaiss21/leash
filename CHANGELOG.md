@@ -26,10 +26,16 @@
 ### Documentation
 
 - add architecture, threat model, detector and benchmark docs, README (`b702e9a`)
+- regenerate changelog (`a477391`)
+- add rendered workflow walkthrough GIF and overview image (`77a92e4`)
 
 ### Build
 
 - add Dockerfile and compose stack with GPU Ollama (`bdff162`)
+
+### CI
+
+- move actions off the deprecated Node 20 runtime (`b3eb04c`)
 
 ### Maintenance
 
