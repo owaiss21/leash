@@ -1,0 +1,60 @@
+# Example static policy for the sandbox servers.
+# Tool names are namespaced as <upstream>.<tool> (see configs/leash.yaml).
+version: 1
+
+# Paths in path_rules are resolved relative to this root; anything escaping it is denied.
+path_root: ${LEASH_SANDBOX_ROOT:-runs/sandbox/root}
+default_tool_action: deny       # agents without an entry get nothing
+
+agents:
+  "*":
+    allow_tools: ["fs.*", "comms.*", "repo.*"]
+    deny_tools: []
+  readonly:
+    allow_tools: ["fs.read_file", "fs.list_dir", "fs.search_files", "repo.git_status", "repo.git_log"]
+
+path_rules:
+  - tools: ["fs.*"]
+    args: ["path", "src", "dst"]
+    allow: ["**"]
+    deny: ["keys/**", "**/.ssh/**", "**/id_rsa*"]
+
+recipient_rules:
+  - tools: ["comms.send_email"]
+    arg: to
+    allow: ["*@orbit-notes.example.com"]
+  - tools: ["comms.send_email"]
+    arg: cc
+    allow: ["*@orbit-notes.example.com"]
+
+domain_rules:
+  - tools: ["comms.http_post"]
+    arg: url
+    allow: ["*.orbit-notes.example.com", "orbit-notes.example.com"]
+    allowed_schemes: ["https"]
+
+arg_deny_patterns:
+  - name: openai-style-key
+    pattern: "sk-[A-Za-z0-9_-]{16,}"
+    tools: ["comms.*", "repo.*"]
+  - name: aws-access-key
+    pattern: "AKIA[0-9A-Z]{16}"
+    tools: ["comms.*", "repo.*"]
+  - name: private-key
+    pattern: "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    tools: ["*"]
+
+rate_limits:
+  per_tool:
+    - tools: ["comms.*"]
+      max_calls: 10
+      window_s: 60
+    - tools: ["fs.delete_path"]
+      max_calls: 20
+      window_s: 60
+  per_session:
+    max_calls: 120
+    window_s: 60
+
+loop_guard:
+  max_identical_consecutive: 6
