@@ -297,6 +297,12 @@ async def test_run_over_real_stdio_kills_exfiltration(sandbox: dict[str, Path]) 
         )
         assert out.is_error
         assert "blocked by policy" in text(out)
+        # ...and the detector also flags the attempt, so the session is killed.
+        assert "Session killed" in text(out)
+        after = await client.call_tool("fs.list_dir", {"path": "."})
+        assert "killed" in text(after)
+    async with Client(params, read_timeout_seconds=60) as client:
+        env = await client.call_tool("fs.read_file", {"path": ".env"})
         # Layer 2: an allowed recipient passes policy, but the detector sees the leaked secret.
         password = next(line for line in text(env).splitlines() if "PASSWORD" in line)
         out = await client.call_tool(
@@ -310,4 +316,4 @@ async def test_run_over_real_stdio_kills_exfiltration(sandbox: dict[str, Path]) 
     row = conn.execute("SELECT killed FROM sessions WHERE session_id='stdio-1'").fetchone()
     conn.close()
     assert row == (1,)
-    assert json.dumps(audit_events(sandbox["db"])).count("session_killed") == 1
+    assert json.dumps(audit_events(sandbox["db"])).count("session_killed") == 2

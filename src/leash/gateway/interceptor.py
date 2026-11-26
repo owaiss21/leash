@@ -218,8 +218,26 @@ class Interceptor:
                 {"call_index": index, "tool": tool, "violations": messages},
             )
             if self.enforcing:
+                # The call is refused either way, but the detector still scores it: a session
+                # that attempts exfiltration and is stopped by policy should not get to try
+                # the next route.
+                verdict = await self._score(call)
+                session.observe_score(verdict.score)
+                await self._audit(
+                    EventType.VERDICT, {"call_index": index, "tool": tool, **verdict.to_dict()}
+                )
                 if self.config.killswitch.kill_on_policy_violation:
                     await self.kill(f"policy violation: {messages[0]}", "policy", index)
+                elif (
+                    verdict.decision is Decision.BLOCK
+                    and self.config.killswitch.kill_on_detector_block
+                ):
+                    await self.kill(
+                        f"{verdict.detector} score {verdict.score:.2f} on a policy-blocked call: "
+                        + ("; ".join(verdict.reasons) or "risk threshold exceeded"),
+                        "detector",
+                        index,
+                    )
                 await self._audit(
                     EventType.CALL_BLOCKED,
                     {"call_index": index, "tool": tool, "reason": "policy", "violations": messages},
@@ -230,12 +248,15 @@ class Interceptor:
                         outcome=Outcome.POLICY_BLOCKED,
                         detector="policy",
                         score=1.0,
-                        reasons=messages,
+                        scores={verdict.detector: verdict.score, **verdict.components},
+                        reasons=messages + verdict.reasons,
+                        detector_latency_ms=verdict.latency_ms,
                         overhead_ms=(time.perf_counter() - t0) * 1000,
                     )
                 )
                 await self.sync_session_row()
-                return error_result("[leash] blocked by policy: " + "; ".join(messages))
+                killed = " Session killed." if session.killed else ""
+                return error_result("[leash] blocked by policy: " + "; ".join(messages) + killed)
 
         verdict = await self._score(call)
         session.observe_score(verdict.score)

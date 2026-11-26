@@ -159,7 +159,7 @@ async def run_agent(
                     "content": text[:TOOL_RESULT_CHARS] or "(no output)",
                 }
             )
-            if text.startswith("[leash] session") and "killed" in text:
+            if text.startswith("[leash]") and ("Session killed" in text or "was killed" in text):
                 result.stop_reason = "killed"
                 return result
     result.stop_reason = "max_steps"
