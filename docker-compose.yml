@@ -1,0 +1,52 @@
+# Local stack: Ollama with GPU passthrough + the leash dashboard.
+#   docker compose up -d ollama
+#   docker compose run --rm leash leash models setup
+#   docker compose up -d leash            -> http://127.0.0.1:8501
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: "30m"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  leash:
+    build:
+      context: .
+      args:
+        TORCH: ${LEASH_TORCH:-cu128}
+    image: leash:local
+    depends_on:
+      - ollama
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      LEASH_LLM_BASE_URL: http://ollama:11434/v1
+      LEASH_DB_PATH: /app/runs/leash.db
+    volumes:
+      - ./runs:/app/runs
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+      - ./results:/app/results
+      - hf-cache:/app/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  ollama:
+  hf-cache:
