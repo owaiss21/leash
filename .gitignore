@@ -34,3 +34,6 @@ runs/
 Thumbs.db
 .idea/
 .vscode/
+
+# Smoke outputs (pipeline checks, never reported)
+results/smoke/

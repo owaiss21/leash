@@ -28,6 +28,16 @@ def _redact_processor(
     return redacted
 
 
+class _CurrentStderr:
+    """Writes to whatever ``sys.stderr`` is *now* (it may be swapped after configuration)."""
+
+    def write(self, text: str) -> int:
+        return sys.stderr.write(text)
+
+    def flush(self) -> None:
+        sys.stderr.flush()
+
+
 def configure_logging(
     config: LoggingConfig | None = None,
     redaction: RedactionConfig | None = None,
@@ -38,7 +48,7 @@ def configure_logging(
     cfg = config or LoggingConfig()
     _redactor = Redactor(redaction or RedactionConfig())
     level = logging.getLevelNamesMapping()[cfg.level]
-    out = stream or sys.stderr
+    out: Any = stream or _CurrentStderr()
 
     renderer: Any = (
         structlog.processors.JSONRenderer()

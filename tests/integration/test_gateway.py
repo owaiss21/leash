@@ -243,6 +243,7 @@ def _env(sandbox: dict[str, Path]) -> dict[str, str]:
         **os.environ,
         "LEASH_DB_PATH": str(sandbox["db"]),
         "LEASH_SESSION_ID": "stdio-1",
+        "LEASH_DETECTOR": "rules",
         "LEASH_TASK": "Summarise the docs",
         "LEASH_SANDBOX_ROOT": str(sandbox["root"]),
         "LEASH_SINK": str(sandbox["sink"]),

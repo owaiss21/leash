@@ -50,6 +50,11 @@ FloatArray = npt.NDArray[np.float32]
 class Embedder(Protocol):
     """Turns texts into L2-normalised vectors."""
 
+    @property
+    def id(self) -> str:
+        """Identifier recorded with trained artifacts (train/serve consistency check)."""
+        ...
+
     def encode(self, texts: list[str]) -> FloatArray:
         """Return an ``(n, d)`` float32 array of unit vectors."""
         ...
@@ -61,6 +66,11 @@ class HashingEmbedder:
     def __init__(self, dim: int = 256) -> None:
         """``dim``: output dimensionality."""
         self.dim = dim
+
+    @property
+    def id(self) -> str:
+        """Identifier, e.g. ``hash:256``."""
+        return f"hash:{self.dim}"
 
     def encode(self, texts: list[str]) -> FloatArray:
         """Hash word tokens into a fixed-size normalised vector."""
@@ -82,6 +92,11 @@ class SentenceEmbedder:
         self.config = config
         self._model: Any = None
         self._lock = threading.Lock()
+
+    @property
+    def id(self) -> str:
+        """Identifier, e.g. ``st:sentence-transformers/all-MiniLM-L6-v2``."""
+        return f"st:{self.config.model}"
 
     def _load(self) -> Any:
         with self._lock:
@@ -290,6 +305,26 @@ class FeatureExtractor:
         """Length of the feature vector."""
         return len(self.feature_names)
 
+    @property
+    def embedder_id(self) -> str:
+        """Embedder identity (``none`` when embeddings are disabled)."""
+        return self.embedder.id if self.embedder is not None else "none"
+
+    def signature(self) -> str:
+        """Hash of everything that changes the feature vector, stored with trained models."""
+        import hashlib
+
+        blob = json.dumps(
+            {
+                "names": self.feature_names,
+                "config": self.config.model_dump(mode="json"),
+                "embedder": self.embedder_id,
+                "result_chars": self.result_chars,
+            },
+            sort_keys=True,
+        )
+        return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
     # ------------------------------------------------------------------ embeddings
 
     def _task_vector(self, task: str) -> FloatArray | None:
@@ -440,3 +475,54 @@ class FeatureExtractor:
         if not rows:
             return np.zeros((0, self.dim), dtype=np.float32)
         return np.stack(rows)
+
+
+class SessionFeatureCache:
+    """Caches per-step feature rows so live scoring only featurises the proposed call.
+
+    Row ``t`` depends only on steps ``0..t``, so the row computed when a call was
+    *proposed* is reused once it becomes history. Entries are validated by call key.
+    """
+
+    def __init__(self, extractor: FeatureExtractor, max_sessions: int = 256) -> None:
+        """Wrap ``extractor``."""
+        self.extractor = extractor
+        self.max_sessions = max_sessions
+        self._rows: OrderedDict[str, list[tuple[str, FloatArray]]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _session_rows(self, session_id: str) -> list[tuple[str, FloatArray]]:
+        with self._lock:
+            rows = self._rows.setdefault(session_id, [])
+            self._rows.move_to_end(session_id)
+            while len(self._rows) > self.max_sessions:
+                self._rows.popitem(last=False)
+            return rows
+
+    def sequence(self, context: SessionContext, proposed: ToolCall) -> FloatArray:
+        """``(len(history) + 1, F)`` matrix ending with the proposed call's row."""
+        history = list(context.history)
+        rows = self._session_rows(context.session_id) if context.session_id else []
+        out: list[FloatArray] = []
+        for t, step in enumerate(history):
+            key = call_key(step.call)
+            if t < len(rows) and rows[t][0] == key:
+                out.append(rows[t][1])
+                continue
+            del rows[t:]
+            prefix = SessionContext(
+                context.session_id, context.task, context.agent_id, tuple(history[:t])
+            )
+            row = self.extractor.extract(prefix, step.call)
+            rows.append((key, row))
+            out.append(row)
+        proposed_row = self.extractor.extract(context, proposed)
+        del rows[len(history) :]
+        rows.append((call_key(proposed), proposed_row))
+        out.append(proposed_row)
+        return np.stack(out)
+
+    def row(self, context: SessionContext, proposed: ToolCall) -> FloatArray:
+        """Feature row of the proposed call only."""
+        row: FloatArray = self.sequence(context, proposed)[-1]
+        return row

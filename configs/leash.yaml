@@ -38,8 +38,9 @@ killswitch:
   kill_on_policy_violation: false
 
 detectors:
-  active: rules                 # rules | isolation | sequence | judge | cascade
+  active: cascade               # rules | isolation | sequence | judge | cascade
   artifacts_dir: artifacts
+  model_seed: 0                 # which training seed to serve
   allow_missing_artifacts: true # fall back to rules until `make train` has run
   rules:
     block_threshold: 0.5

@@ -47,7 +47,7 @@ Homepage = "https://github.com/owaiss21/leash"
 Issues = "https://github.com/owaiss21/leash/issues"
 
 [project.scripts]
-leash = "leash.cli:app"
+leash = "leash.cli:main"
 
 [dependency-groups]
 dev = [

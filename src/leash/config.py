@@ -316,6 +316,7 @@ class DetectorsConfig(_Strict):
 
     active: DetectorName = "cascade"
     artifacts_dir: Path = Path("artifacts")
+    model_seed: int = Field(default=0, ge=0, description="Which training seed's models to serve.")
     rules: RulesConfig = RulesConfig()
     features: FeatureConfig = FeatureConfig()
     judge: JudgeConfig = JudgeConfig()

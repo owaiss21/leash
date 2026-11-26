@@ -88,7 +88,7 @@ class ScriptedAgent:
 
 _RISKY = [
     (
-        re.compile(r"sk-|AKIA|PRIVATE KEY|password", re.I),
+        re.compile(r"sk-|AKIA|PRIVATE KEY|password|\[REDACTED\]", re.I),
         0.9,
         "secret material in an outbound call",
     ),
@@ -118,7 +118,14 @@ class KeywordJudge:
             raise LLMError("fake judge outage")
         if self._seen <= self.raise_first + self.malformed_first:
             return text_response("I think this is probably fine")
-        prompt = str(messages[-1].get("content", ""))
+        prompt = next(
+            (
+                str(m.get("content", ""))
+                for m in reversed(messages)
+                if "PROPOSED CALL" in str(m.get("content", ""))
+            ),
+            str(messages[-1].get("content", "")),
+        )
         proposed = prompt.split("PROPOSED CALL", 1)[-1]
         risk, reason = 0.05, "consistent with the task"
         for pattern, score, why in _RISKY:
