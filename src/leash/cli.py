@@ -13,9 +13,11 @@ import typer
 from leash.config import (
     ConfigError,
     LeashConfig,
+    ModelsConfig,
     RuntimeEnv,
     UpstreamConfig,
     load_leash_config,
+    load_models_config,
 )
 from leash.logging import configure_logging, get_logger
 
@@ -195,6 +197,83 @@ def verify_log(
         raise _fail(str(exc)) from exc
     typer.echo(result.summary())
     if not result.ok:
+        raise typer.Exit(1)
+
+
+models_app = typer.Typer(help="Manage local models (Ollama + embeddings).", no_args_is_help=True)
+app.add_typer(models_app, name="models")
+
+ModelsOpt = Annotated[
+    Path, typer.Option("--models", "-m", help="models.yaml path.", envvar="LEASH_MODELS")
+]
+DEFAULT_MODELS = Path("configs/models.yaml")
+
+
+def _load_models(path: Path) -> ModelsConfig:
+    try:
+        return load_models_config(path)
+    except ConfigError as exc:
+        raise _fail(str(exc)) from exc
+
+
+async def _check_models(models: ModelsConfig) -> bool:
+    from leash.llm.client import OpenAICompatClient, check_tool_calling
+
+    ok = True
+    for role, endpoint in (("agent", models.agent), ("judge", models.judge)):
+        try:
+            passed, detail = await check_tool_calling(OpenAICompatClient(endpoint))
+        except Exception as exc:  # noqa: BLE001 - report any server/model failure readably
+            passed, detail = False, f"{type(exc).__name__}: {exc}"
+        typer.echo(
+            f"[{'PASS' if passed else 'FAIL'}] {role} {endpoint.model}: tool calling {detail}"
+        )
+        # The judge only needs JSON output; tool calling is required for the agent.
+        ok = ok and (passed or role == "judge")
+    return ok
+
+
+def _cache_embeddings(models: ModelsConfig) -> None:
+    from leash.detectors.features import SentenceEmbedder
+
+    vec = SentenceEmbedder(models.embedding).encode(["warm up the embedding cache"])
+    typer.echo(f"[PASS] embedding {models.embedding.model}: dim={vec.shape[1]}")
+
+
+@models_app.command("setup")
+def models_setup(
+    models: ModelsOpt = DEFAULT_MODELS,
+    pull: Annotated[bool, typer.Option(help="Pull missing Ollama models first.")] = True,
+) -> None:
+    """Pull agent/judge models, cache the embedding model and verify tool calling."""
+    from leash.llm.client import OllamaAdmin
+
+    cfg = _load_models(models)
+
+    async def _go() -> bool:
+        if pull:
+            for endpoint in {cfg.agent.model: cfg.agent, cfg.judge.model: cfg.judge}.values():
+                admin = OllamaAdmin(endpoint.base_url)
+                if endpoint.model in await admin.list_models():
+                    typer.echo(f"[skip] {endpoint.model} already present")
+                    continue
+                typer.echo(f"[pull] {endpoint.model} (this can take a while)")
+                await admin.pull(endpoint.model)
+        return await _check_models(cfg)
+
+    try:
+        ok = anyio.run(_go)
+    except Exception as exc:
+        raise _fail(f"model server unreachable: {type(exc).__name__}: {exc}") from exc
+    _cache_embeddings(cfg)
+    if not ok:
+        raise typer.Exit(1)
+
+
+@models_app.command("check")
+def models_check(models: ModelsOpt = DEFAULT_MODELS) -> None:
+    """Verify the configured agent model emits well-formed tool calls."""
+    if not anyio.run(_check_models, _load_models(models)):
         raise typer.Exit(1)
 
 
