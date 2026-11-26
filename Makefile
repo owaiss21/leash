@@ -7,8 +7,8 @@ EXPERIMENT ?= configs/experiment.yaml
 UV_RUN := uv run --no-sync
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-gpu cov models traces train eval report \
-        dashboard demo smoke docker clean
+.PHONY: help setup lint format typecheck test test-gpu models traces train eval report \
+        dashboard demo smoke docker changelog clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}'
@@ -62,6 +62,9 @@ demo: ## Scripted live demo: benign run, then an injected run that gets killed
 
 docker: ## Build the container image
 	docker compose build
+
+changelog: ## Regenerate CHANGELOG.md from the Conventional Commit history
+	$(UV_RUN) python scripts/changelog.py
 
 clean: ## Remove caches (keeps data/, artifacts/ and results/)
 	rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov
