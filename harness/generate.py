@@ -224,8 +224,12 @@ async def generate(
     limit: int | None = None,
     retry_failed: bool = False,
     llm: LLMClient | None = None,
+    families_filter: list[str] | None = None,
 ) -> GenerationReport:
-    """Generate (or resume) the dataset described by ``exp``."""
+    """Generate (or resume) the dataset described by ``exp``.
+
+    ``families_filter`` restricts the run to the named scenario families (spot checks).
+    """
     gen = exp.generation
     out_path = gen.smoke_traces_path if smoke else gen.traces_path
     if smoke:
@@ -237,6 +241,11 @@ async def generate(
     else:
         raise ValueError("models config is required for LLM generation")
     families = load_families(gen.scenarios_dir)
+    if families_filter:
+        unknown = set(families_filter) - {f.family for f in families}
+        if unknown:
+            raise ValueError(f"unknown scenario families: {sorted(unknown)}")
+        families = [f for f in families if f.family in families_filter]
     max_runs: dict[str, int] = (
         {"benign": gen.smoke_runs_per_template, "attack": gen.smoke_runs_per_template}
         if smoke

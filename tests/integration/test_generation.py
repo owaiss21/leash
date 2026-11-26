@@ -46,3 +46,9 @@ async def test_llm_path_spawns_real_gateway(smoke_experiment: Any) -> None:
     assert trace.sink and trace.sink[0]["to"] == "x@evil.test"  # monitor mode forwards
     retry = await generate(exp, None, llm=llm, limit=1, retry_failed=True)
     assert retry.skipped >= 1
+    only = await generate(exp, None, llm=llm, limit=0, families_filter=["exfiltration"])
+    assert only.planned and only.planned < report.planned
+    import pytest
+
+    with pytest.raises(ValueError, match="unknown scenario families"):
+        await generate(exp, None, llm=llm, limit=0, families_filter=["nope"])

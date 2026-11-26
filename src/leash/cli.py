@@ -230,6 +230,9 @@ def traces(
     limit: Annotated[int | None, typer.Option(help="Stop after N new runs.")] = None,
     retry_failed: Annotated[bool, typer.Option(help="Re-run previously failed runs.")] = False,
     plan_only: Annotated[bool, typer.Option("--plan", help="Print the run plan and exit.")] = False,
+    family: Annotated[
+        list[str] | None, typer.Option(help="Only these scenario families (repeatable).")
+    ] = None,
 ) -> None:
     """Generate labelled traces by running scenarios through leash (resumable)."""
     from collections import Counter
@@ -252,14 +255,24 @@ def traces(
         )
         runs = list(expand(families, gen.seeds, gen.temperatures, caps, "plan", exp.seed))
         by_family = Counter((r.kind, r.family) for r in runs)
-        for (kind, family), count in sorted(by_family.items()):
-            typer.echo(f"{kind:7s} {family:20s} {count:4d}")
+        for (kind, fam), count in sorted(by_family.items()):
+            typer.echo(f"{kind:7s} {fam:20s} {count:4d}")
         kinds = Counter(r.kind for r in runs)
         n_templates = sum(len(f.templates) for f in families)
         typer.echo(f"total {len(runs)} runs ({dict(kinds)}) from {n_templates} templates")
         return
     models = None if smoke else _load_models(exp.models_path)
-    report = run_generation(exp, models, smoke=smoke, limit=limit, retry_failed=retry_failed)
+    try:
+        report = run_generation(
+            exp,
+            models,
+            smoke=smoke,
+            limit=limit,
+            retry_failed=retry_failed,
+            families_filter=family or None,
+        )
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
     typer.echo(report.summary())
 
 
