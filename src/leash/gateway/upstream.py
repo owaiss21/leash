@@ -204,9 +204,9 @@ class UpstreamManager:
         self.namespaced = namespaced
 
     async def start(self, tg: TaskGroup) -> None:
-        """Spawn supervisors and wait until each upstream connected or gave up."""
+        """Spawn all supervisors concurrently and wait until each connected or gave up."""
         for upstream in self.upstreams.values():
-            await tg.start(upstream.supervise)
+            tg.start_soon(upstream.supervise)
         for upstream in self.upstreams.values():
             if not await upstream.wait_ready():
                 log.error("upstream_unavailable", upstream=upstream.name, error=upstream.last_error)
