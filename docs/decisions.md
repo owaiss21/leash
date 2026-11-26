@@ -141,3 +141,12 @@ CHANGELOG.md is generated from the Conventional Commit history by
 Detectors are stateless across calls apart from caches, so scoring every step of a
 trace with its recorded history and then applying "stop at first block" gives the
 same outcome as a live replay that stops early, and also yields call-level FPR.
+
+### D23. Models used for the benchmark run
+The benchmark server's disk was 98% full and shared with other work, so pulling the
+planned `qwen3:14b` + `qwen3:8b` (about 14 GB) was not acceptable. The run uses
+models already installed there: agent `qwen3.5:9b` (verified: well-formed tool
+calls, about 3 s per warm turn with its reasoning channel) and judge
+`qwen2.5:7b-instruct-q4_K_M` (verified tool calling and JSON output). The
+Qwen3-only `/no_think` suffix is dropped. This supersedes the defaults in D8;
+`results/metrics.json` records the exact models.
