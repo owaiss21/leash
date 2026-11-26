@@ -184,6 +184,8 @@ class IsolationModel:
         model = joblib.load(path)
         if not isinstance(model, cls):
             raise TypeError(f"{path} does not contain an IsolationModel")
+        if getattr(model, "compiled", None) is None:
+            model.compiled = CompiledForest(model.forest)
         return model
 
 
