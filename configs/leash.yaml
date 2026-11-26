@@ -38,7 +38,7 @@ killswitch:
   kill_on_policy_violation: false
 
 detectors:
-  active: cascade               # rules | isolation | sequence | judge | cascade
+  active: rules                 # rules | isolation | sequence | judge | cascade
   artifacts_dir: artifacts
   allow_missing_artifacts: true # fall back to rules until `make train` has run
   rules:
