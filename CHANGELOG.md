@@ -21,6 +21,15 @@
 ### Fixed
 
 - rebuild compiled forest when loading older IsolationForest artifacts (`57ffb6f`)
+- respect ruff excludes in pre-commit hooks (`ec61a0c`)
+
+### Documentation
+
+- add architecture, threat model, detector and benchmark docs, README (`b702e9a`)
+
+### Build
+
+- add Dockerfile and compose stack with GPU Ollama (`bdff162`)
 
 ### Maintenance
 
