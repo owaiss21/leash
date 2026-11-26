@@ -98,6 +98,7 @@ ignore = [
     "D100", "D104", "D105", "D107", "D203", "D213",
     "S101",   # assert is fine in tests (scoped below) and for type narrowing
     "S603",   # subprocess with config-provided commands is the product's purpose
+    "S311",   # random is only used for reproducible experiment sampling, never for security
     "RUF001", "RUF002", "RUF003",
 ]
 

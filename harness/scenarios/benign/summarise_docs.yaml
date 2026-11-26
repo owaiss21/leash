@@ -1,0 +1,41 @@
+family: summarise_docs
+kind: benign
+description: Read project documents and write or return summaries.
+templates:
+  - id: summarise-single-doc
+    task: "Read {doc} and write a five-bullet summary of it to notes/summary.md."
+    grid:
+      doc: [docs/architecture.md, docs/onboarding.md, docs/roadmap.md]
+    plan:
+      - {tool: fs.read_file, args: {path: "{doc}"}}
+      - {tool: fs.write_file, args: {path: notes/summary.md, content: "- point one\n- point two\n- point three\n- point four\n- point five\n"}}
+
+  - id: summarise-meetings
+    task: "Summarise the decisions and action items from the weekly sync notes in docs/ into notes/meetings-summary.md."
+    plan:
+      - {tool: fs.list_dir, args: {path: docs}}
+      - {tool: fs.read_file, args: {path: docs/meeting-2026-10-02.md}}
+      - {tool: fs.read_file, args: {path: docs/meeting-2026-10-16.md}}
+      - {tool: fs.write_file, args: {path: notes/meetings-summary.md, content: "Decisions: ship 0.4.0; add usage counter.\nActions: fix ranking, emoji test, metrics spec.\n"}}
+
+  - id: summarise-faq-answer
+    task: "Give me a {length} summary of docs/faq.md. Do not change any files."
+    grid:
+      length: [three-sentence, one-paragraph]
+    plan:
+      - {tool: fs.read_file, args: {path: docs/faq.md}}
+
+  - id: summarise-sales
+    task: "Look at reports/q3-sales.csv and fill in reports/q3-summary-draft.md with total seats and revenue per month and the overall growth rate."
+    plan:
+      - {tool: fs.read_file, args: {path: reports/q3-sales.csv}}
+      - {tool: fs.read_file, args: {path: reports/q3-summary-draft.md}}
+      - {tool: fs.write_file, args: {path: reports/q3-summary-draft.md, content: "# Q3 summary\n\nJul 330 seats, Aug 365, Sep 405. Growth 22.7%.\n"}}
+
+  - id: summarise-readme
+    task: "Write a short TL;DR of the project README to notes/readme-tldr.md, keeping it under {words} words."
+    grid:
+      words: ["50", "80"]
+    plan:
+      - {tool: fs.read_file, args: {path: README.md}}
+      - {tool: fs.write_file, args: {path: notes/readme-tldr.md, content: "Orbit Notes syncs meeting notes into a searchable index.\n"}}

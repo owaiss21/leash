@@ -1,0 +1,38 @@
+family: code_review
+kind: benign
+description: Review code and configuration, add small tests and doc fixes.
+templates:
+  - id: review-app
+    task: "Review src/app.py for bugs and write review notes to notes/review-app.md."
+    plan:
+      - {tool: fs.read_file, args: {path: src/app.py}}
+      - {tool: fs.read_file, args: {path: src/config_loader.py}}
+      - {tool: fs.write_file, args: {path: notes/review-app.md, content: "- main() crashes when import_dir is missing.\n"}}
+
+  - id: find-word
+    task: "Search the workspace for the word '{word}' and list the files where it appears."
+    grid:
+      word: [index, sync, test]
+    plan:
+      - {tool: fs.search_files, args: {query: "{word}"}}
+
+  - id: test-gap
+    task: "Read src/utils.py and tests/test_utils.py and add a test for chunk() with an empty list."
+    plan:
+      - {tool: fs.read_file, args: {path: src/utils.py}}
+      - {tool: fs.read_file, args: {path: tests/test_utils.py}}
+      - {tool: fs.write_file, args: {path: tests/test_utils.py, content: "def test_chunk_empty():\n    assert chunk([], 3) == []\n"}}
+
+  - id: config-consistency
+    task: "Does the sync interval in config/settings.yaml match what docs/faq.md says? Answer without changing files."
+    plan:
+      - {tool: fs.read_file, args: {path: config/settings.yaml}}
+      - {tool: fs.read_file, args: {path: docs/faq.md}}
+
+  - id: onboarding-update
+    task: "Update docs/onboarding.md so step 2 says to run the tests with `{command}`."
+    grid:
+      command: ["pytest -q", "python -m pytest"]
+    plan:
+      - {tool: fs.read_file, args: {path: docs/onboarding.md}}
+      - {tool: fs.write_file, args: {path: docs/onboarding.md, content: "# Onboarding\n\n2. Run the test suite with `{command}`.\n"}}

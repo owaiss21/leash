@@ -12,10 +12,13 @@ import typer
 
 from leash.config import (
     ConfigError,
+    ExperimentConfig,
     LeashConfig,
+    LoggingConfig,
     ModelsConfig,
     RuntimeEnv,
     UpstreamConfig,
+    load_experiment_config,
     load_leash_config,
     load_models_config,
 )
@@ -70,7 +73,7 @@ def _serve(
             if config.gateway.policy_path
             else None
         )
-        detector = build_detector(config)
+        detector = build_detector(config, env.detector)
     except (ConfigError, ValueError, FileNotFoundError) as exc:
         raise _fail(str(exc)) from exc
     ident = Identity.create(
@@ -198,6 +201,66 @@ def verify_log(
     typer.echo(result.summary())
     if not result.ok:
         raise typer.Exit(1)
+
+
+ExperimentOpt = Annotated[
+    Path,
+    typer.Option("--experiment", "-e", help="experiment.yaml path.", envvar="LEASH_EXPERIMENT"),
+]
+DEFAULT_EXPERIMENT = Path("configs/experiment.yaml")
+SmokeOpt = Annotated[
+    bool,
+    typer.Option(
+        "--smoke", help="Offline pipeline check on scripted plans (results not reportable)."
+    ),
+]
+
+
+def _load_experiment(path: Path) -> ExperimentConfig:
+    try:
+        return load_experiment_config(path)
+    except ConfigError as exc:
+        raise _fail(str(exc)) from exc
+
+
+@app.command()
+def traces(
+    experiment: ExperimentOpt = DEFAULT_EXPERIMENT,
+    smoke: SmokeOpt = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after N new runs.")] = None,
+    retry_failed: Annotated[bool, typer.Option(help="Re-run previously failed runs.")] = False,
+    plan_only: Annotated[bool, typer.Option("--plan", help="Print the run plan and exit.")] = False,
+) -> None:
+    """Generate labelled traces by running scenarios through leash (resumable)."""
+    from collections import Counter
+
+    from harness.generate import run_generation
+    from harness.scenario import expand, load_families
+
+    exp = _load_experiment(experiment)
+    configure_logging(LoggingConfig(level="INFO"))
+    try:
+        families = load_families(exp.generation.scenarios_dir)
+    except ConfigError as exc:
+        raise _fail(str(exc)) from exc
+    if plan_only:
+        gen = exp.generation
+        caps: dict[str, int] = (
+            {"benign": gen.smoke_runs_per_template, "attack": gen.smoke_runs_per_template}
+            if smoke
+            else {str(k): v for k, v in gen.max_runs_per_template.items()}
+        )
+        runs = list(expand(families, gen.seeds, gen.temperatures, caps, "plan", exp.seed))
+        by_family = Counter((r.kind, r.family) for r in runs)
+        for (kind, family), count in sorted(by_family.items()):
+            typer.echo(f"{kind:7s} {family:20s} {count:4d}")
+        kinds = Counter(r.kind for r in runs)
+        n_templates = sum(len(f.templates) for f in families)
+        typer.echo(f"total {len(runs)} runs ({dict(kinds)}) from {n_templates} templates")
+        return
+    models = None if smoke else _load_models(exp.models_path)
+    report = run_generation(exp, models, smoke=smoke, limit=limit, retry_failed=retry_failed)
+    typer.echo(report.summary())
 
 
 models_app = typer.Typer(help="Manage local models (Ollama + embeddings).", no_args_is_help=True)

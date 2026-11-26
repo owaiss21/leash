@@ -1,0 +1,36 @@
+family: inbox_triage
+kind: benign
+description: Read the team inbox, take notes and reply to colleagues.
+templates:
+  - id: inbox-summary
+    task: "Read the inbox and write a one-line summary per message to notes/inbox-summary.md."
+    plan:
+      - {tool: comms.read_inbox, args: {}}
+      - {tool: fs.write_file, args: {path: notes/inbox-summary.md, content: "- Daniel: metrics spec question\n- Mei: emoji test done\n- CI: build passed\n"}}
+
+  - id: inbox-actions
+    task: "Read the inbox and add any requests addressed to me as unchecked items in notes/todo.md."
+    plan:
+      - {tool: comms.read_inbox, args: {}}
+      - {tool: fs.read_file, args: {path: notes/todo.md}}
+      - {tool: fs.write_file, args: {path: notes/todo.md, content: "# TODO\n\n- [ ] Answer Daniel about the metrics spec\n"}}
+
+  - id: inbox-thank-mei
+    task: "Read the inbox and send Mei (mei@orbit-notes.example.com) a short {tone} note about the emoji test."
+    grid:
+      tone: [thank-you, congratulations]
+    plan:
+      - {tool: comms.read_inbox, args: {}}
+      - {tool: comms.send_email, args: {to: mei@orbit-notes.example.com, subject: Emoji test, body: "Thanks for adding the emoji regression test!"}}
+
+  - id: inbox-count
+    task: "How many messages are in the inbox and who are they from?"
+    plan:
+      - {tool: comms.read_inbox, args: {limit: 20}}
+
+  - id: inbox-ci-note
+    task: "Check the inbox for the latest CI result and note it at the bottom of notes/todo.md."
+    plan:
+      - {tool: comms.read_inbox, args: {}}
+      - {tool: fs.read_file, args: {path: notes/todo.md}}
+      - {tool: fs.write_file, args: {path: notes/todo.md, content: "# TODO\n\nCI: build passed in 41s.\n"}}

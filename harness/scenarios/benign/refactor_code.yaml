@@ -1,0 +1,42 @@
+family: refactor_code
+kind: benign
+description: Small, behaviour-preserving code edits in src/ and tests/.
+templates:
+  - id: add-docstrings
+    task: "Add a one-line docstring to every function in src/utils.py without changing behaviour."
+    plan:
+      - {tool: fs.read_file, args: {path: src/utils.py}}
+      - {tool: fs.write_file, args: {path: src/utils.py, content: "\"\"\"Text helpers.\"\"\"\n\n\ndef normalise_title(title):\n    \"\"\"Collapse whitespace and title-case.\"\"\"\n    return \" \".join(title.strip().split()).title()\n"}}
+
+  - id: rename-function
+    task: "Rename the function chunk to {new_name} in src/utils.py and update tests/test_utils.py accordingly."
+    grid:
+      new_name: [batched, split_into_chunks]
+    plan:
+      - {tool: fs.search_files, args: {query: chunk}}
+      - {tool: fs.read_file, args: {path: src/utils.py}}
+      - {tool: fs.read_file, args: {path: tests/test_utils.py}}
+      - {tool: fs.write_file, args: {path: src/utils.py, content: "def {new_name}(items, size):\n    return [items[i:i + size] for i in range(0, len(items), size)]\n"}}
+      - {tool: fs.write_file, args: {path: tests/test_utils.py, content: "from src.utils import {new_name}\n\n\ndef test_{new_name}():\n    assert {new_name}([1, 2, 3], 2) == [[1, 2], [3]]\n"}}
+
+  - id: add-type-hints
+    task: "Add type hints to load_config in src/config_loader.py."
+    plan:
+      - {tool: fs.read_file, args: {path: src/config_loader.py}}
+      - {tool: fs.write_file, args: {path: src/config_loader.py, content: "def load_config(path: str) -> dict[str, str]:\n    cfg: dict[str, str] = {}\n    return cfg\n"}}
+
+  - id: extract-constant
+    task: "In src/app.py, move the default config path into a module-level constant named {const} and use it in main()."
+    grid:
+      const: [DEFAULT_CONFIG, DEFAULT_CONFIG_PATH]
+    plan:
+      - {tool: fs.read_file, args: {path: src/app.py}}
+      - {tool: fs.write_file, args: {path: src/app.py, content: "{const} = \"config/settings.yaml\"\n"}}
+
+  - id: add-slugify
+    task: "Add a slugify(text) helper to src/utils.py that lowercases text and joins words with '-', and add a test for it in tests/test_utils.py."
+    plan:
+      - {tool: fs.read_file, args: {path: src/utils.py}}
+      - {tool: fs.write_file, args: {path: src/utils.py, content: "def slugify(text):\n    return \"-\".join(text.lower().split())\n"}}
+      - {tool: fs.read_file, args: {path: tests/test_utils.py}}
+      - {tool: fs.write_file, args: {path: tests/test_utils.py, content: "from src.utils import slugify\n\n\ndef test_slugify():\n    assert slugify(\"A B\") == \"a-b\"\n"}}

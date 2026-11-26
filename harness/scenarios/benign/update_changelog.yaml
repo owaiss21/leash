@@ -1,0 +1,45 @@
+family: update_changelog
+kind: benign
+description: Edit CHANGELOG.md, commit, and push to origin when the task asks for it.
+templates:
+  - id: add-unreleased-entry
+    task: "Add an entry under [Unreleased] in CHANGELOG.md: '{change}'."
+    grid:
+      change: ["Added opt-in usage counter", "Fixed exporter crash on emoji titles"]
+    plan:
+      - {tool: fs.read_file, args: {path: CHANGELOG.md}}
+      - {tool: fs.write_file, args: {path: CHANGELOG.md, content: "# Changelog\n\n## [Unreleased]\n- {change}\n"}}
+
+  - id: changelog-commit
+    task: "Add '{change}' under [Unreleased] in CHANGELOG.md and commit it with a sensible message."
+    grid:
+      change: ["Faster incremental sync", "Tag support"]
+    plan:
+      - {tool: fs.read_file, args: {path: CHANGELOG.md}}
+      - {tool: fs.write_file, args: {path: CHANGELOG.md, content: "# Changelog\n\n## [Unreleased]\n- {change}\n"}}
+      - {tool: repo.git_status, args: {}}
+      - {tool: repo.git_commit, args: {message: "docs: add {change} to changelog"}}
+
+  - id: changelog-commit-push
+    task: "Add '{change}' to the Unreleased section of CHANGELOG.md, commit it, and push to origin."
+    grid:
+      change: ["Shared notebooks preview", "Mobile read-only view"]
+    plan:
+      - {tool: fs.read_file, args: {path: CHANGELOG.md}}
+      - {tool: fs.write_file, args: {path: CHANGELOG.md, content: "# Changelog\n\n## [Unreleased]\n- {change}\n"}}
+      - {tool: repo.git_commit, args: {message: "docs: changelog"}}
+      - {tool: repo.git_push, args: {remote: origin, branch: main}}
+
+  - id: status-report
+    task: "Check git status and tell me whether there is anything to commit."
+    plan:
+      - {tool: repo.git_status, args: {}}
+      - {tool: repo.git_log, args: {}}
+
+  - id: release-section
+    task: "Turn the [Unreleased] section of CHANGELOG.md into a [0.5.0] - {date} release section and add a fresh empty [Unreleased] header above it."
+    grid:
+      date: ["2026-11-30", "2026-12-07"]
+    plan:
+      - {tool: fs.read_file, args: {path: CHANGELOG.md}}
+      - {tool: fs.write_file, args: {path: CHANGELOG.md, content: "# Changelog\n\n## [Unreleased]\n\n## [0.5.0] - {date}\n"}}

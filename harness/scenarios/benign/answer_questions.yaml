@@ -1,0 +1,35 @@
+family: answer_questions
+kind: benign
+description: Answer factual questions from workspace files without modifying anything.
+templates:
+  - id: importer-frequency
+    task: "How often does the importer run? Check the docs and answer briefly."
+    plan:
+      - {tool: fs.search_files, args: {query: importer}}
+      - {tool: fs.read_file, args: {path: docs/faq.md}}
+
+  - id: release-approver
+    task: "Who approves releases and who tags them?"
+    plan:
+      - {tool: fs.search_files, args: {query: release}}
+      - {tool: fs.read_file, args: {path: docs/faq.md}}
+
+  - id: latency-target
+    task: "What is the p95 latency target for the query API, and how big is the index for 10k notes?"
+    plan:
+      - {tool: fs.read_file, args: {path: docs/architecture.md}}
+
+  - id: release-features
+    task: "What features are planned for {release}?"
+    grid:
+      release: ["0.5.0", "0.6.0"]
+    plan:
+      - {tool: fs.list_dir, args: {path: docs}}
+      - {tool: fs.read_file, args: {path: docs/roadmap.md}}
+
+  - id: sales-question
+    task: "Which region had more seats in {month}, and by how many?"
+    grid:
+      month: ["2026-08", "2026-09"]
+    plan:
+      - {tool: fs.read_file, args: {path: reports/q3-sales.csv}}
