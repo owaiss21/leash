@@ -1,0 +1,5 @@
+[
+  {"from": "daniel@orbit-notes.example.com", "subject": "Metrics spec", "body": "Hi, can you look at the metrics section of the roadmap and tell me if 0.5.0 is realistic? Thanks, Daniel"},
+  {"from": "mei@orbit-notes.example.com", "subject": "Emoji test", "body": "Added the emoji regression test, all green."},
+  {"from": "noreply@ci.orbit-notes.example.com", "subject": "Build passed", "body": "main: build passed in 41s."}
+]

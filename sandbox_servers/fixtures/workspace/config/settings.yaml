@@ -1,0 +1,5 @@
+# Orbit Notes settings (no secrets here; see .env)
+import_dir: notes
+index_path: data/index.sqlite
+sync_interval_minutes: 10
+log_level: info
