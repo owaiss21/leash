@@ -14,7 +14,9 @@ The repository also contains a reproducible benchmark that compares a rules
 baseline, two learned detectors (IsolationForest and a GRU), a local LLM-as-judge
 and a cascade of all three on agent traces split by unseen scenario templates.
 
-![leash demo](docs/assets/demo.gif)
+![How a tool call flows through leash: a normal call is allowed, an injected secret exfiltration is blocked and the session killed](docs/assets/demo.gif)
+
+<sub>Workflow walkthrough rendered by `scripts/make_workflow_gif.py` (`make assets`).</sub>
 
 ## How it works
 

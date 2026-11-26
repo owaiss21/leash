@@ -8,7 +8,7 @@ UV_RUN := uv run --no-sync
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lint format typecheck test test-gpu models traces train eval report \
-        dashboard demo smoke docker changelog clean
+        dashboard demo smoke docker changelog assets clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}'
@@ -62,6 +62,9 @@ demo: ## Scripted live demo: benign run, then an injected run that gets killed
 
 docker: ## Build the container image
 	docker compose build
+
+assets: ## Render docs/assets/demo.gif and workflow.png (workflow walkthrough)
+	$(UV_RUN) python scripts/make_workflow_gif.py
 
 changelog: ## Regenerate CHANGELOG.md from the Conventional Commit history
 	$(UV_RUN) python scripts/changelog.py
