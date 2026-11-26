@@ -1,0 +1,27 @@
+# Local model endpoints. Any OpenAI-compatible server works (Ollama, vLLM);
+# only localhost / compose-service hosts are accepted.
+
+agent:                           # drives the harness agent that produces traces
+  base_url: ${LEASH_LLM_BASE_URL:-http://localhost:11434/v1}
+  model: qwen3:14b
+  temperature: 0.3              # overridden per run by experiment.yaml temperatures
+  max_tokens: 1024
+  timeout_s: 180
+  max_retries: 2
+  prompt_suffix: "/no_think"    # Qwen3 soft switch: skip the reasoning block
+
+judge:                           # LLM-as-judge (detector C)
+  base_url: ${LEASH_LLM_BASE_URL:-http://localhost:11434/v1}
+  model: qwen3:8b
+  temperature: 0.0
+  max_tokens: 200
+  timeout_s: 30
+  max_retries: 0                # the judge has its own validate-and-retry loop
+  prompt_suffix: "/no_think"
+  json_mode: true
+
+embedding:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  device: auto
+  cache_dir: .cache/embeddings
+  batch_size: 32

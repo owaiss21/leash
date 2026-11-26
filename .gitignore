@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Generated data and models (regenerate with make traces / make train)
+data/*
+!data/README.md
+artifacts/*
+!artifacts/README.md
+!artifacts/model_cards/
+artifacts/model_cards/*
+!artifacts/model_cards/*.md
+
+# Runtime state
+*.db
+*.db-wal
+*.db-shm
+runs/
+.streamlit/secrets.toml
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

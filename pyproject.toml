@@ -1,0 +1,142 @@
+[project]
+name = "leash"
+version = "0.1.0"
+description = "Runaway-agent detection gateway for MCP: static policy, learned detectors, kill switch and a tamper-evident audit log."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Muhammad Owais Mahmood", email = "owais.mahmood21@gmail.com" }]
+requires-python = ">=3.11,<3.14"
+keywords = ["mcp", "agents", "security", "anomaly-detection", "llm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+dependencies = [
+    "mcp>=1.20",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pyyaml>=6.0.2",
+    "typer>=0.15",
+    "structlog>=24.4",
+    "httpx>=0.28",
+    "openai>=1.60",
+    "anyio>=4.6",
+    "numpy>=2.1",
+    "pandas>=2.2",
+    "scikit-learn>=1.6",
+    "joblib>=1.4",
+    "sentence-transformers>=3.3",
+    "matplotlib>=3.9",
+    "streamlit>=1.40",
+    "plotly>=5.24",
+]
+
+[project.optional-dependencies]
+# Exactly one torch flavour is selected at install time (see Makefile / CI).
+cpu = ["torch>=2.5"]
+cu128 = ["torch>=2.5"]
+
+[project.urls]
+Homepage = "https://github.com/owaiss21/leash"
+Issues = "https://github.com/owaiss21/leash/issues"
+
+[project.scripts]
+leash = "leash.cli:app"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "pre-commit>=4.0",
+    "types-pyyaml>=6.0",
+    "pandas-stubs>=2.2",
+]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu128" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu128", extra = "cu128" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/leash", "harness", "experiments", "sandbox_servers"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["data", "artifacts", "sandbox_servers/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "PT", "ASYNC", "S", "BLE", "D"]
+ignore = [
+    "D100", "D104", "D105", "D107", "D203", "D213",
+    "S101",   # assert is fine in tests (scoped below) and for type narrowing
+    "S603",   # subprocess with config-provided commands is the product's purpose
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S", "BLE", "PT011", "PT018", "SIM117"]
+"dashboard/**" = ["D103"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+mypy_path = "src"
+packages = ["leash", "harness", "experiments", "sandbox_servers"]
+plugins = ["pydantic.mypy"]
+exclude = ["sandbox_servers/fixtures/"]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "joblib.*", "sentence_transformers.*", "plotly.*", "streamlit.*", "matplotlib.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers -m 'not gpu'"
+markers = [
+    "gpu: needs a CUDA GPU and/or a running Ollama server (run with `make test-gpu`)",
+]
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.coverage.run]
+source = ["src/leash"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\.$"]

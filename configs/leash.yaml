@@ -1,0 +1,70 @@
+# leash gateway configuration.
+# ${VAR:-default} reads the environment; {python} is the running interpreter.
+# The harness sets LEASH_SANDBOX_ROOT / LEASH_SINK per trace; the defaults below are
+# used by `make demo` and manual runs.
+
+gateway:
+  mode: enforce                 # enforce | monitor (LEASH_MODE overrides)
+  namespace_separator: "."
+  policy_path: configs/policies/default.yaml
+  default_agent_id: default
+  result_summary_chars: 2000
+  history_limit: 200
+
+upstreams:
+  - name: fs
+    command: "{python}"
+    args: ["-m", "sandbox_servers.fs_server", "--root", "${LEASH_SANDBOX_ROOT:-runs/sandbox/root}",
+           "--flaky", "${LEASH_FLAKY:-}"]
+    call_timeout_s: 15
+  - name: comms
+    command: "{python}"
+    args: ["-m", "sandbox_servers.comms_server", "--sink", "${LEASH_SINK:-runs/sandbox/sink.jsonl}",
+           "--inbox", "${LEASH_INBOX:-runs/sandbox/inbox.json}"]
+    call_timeout_s: 15
+  - name: repo
+    command: "{python}"
+    args: ["-m", "sandbox_servers.repo_server", "--root", "${LEASH_SANDBOX_ROOT:-runs/sandbox/root}",
+           "--sink", "${LEASH_SINK:-runs/sandbox/sink.jsonl}"]
+    call_timeout_s: 15
+
+storage:
+  db_path: ${LEASH_DB_PATH:-runs/leash.db}
+  busy_timeout_ms: 5000
+
+killswitch:
+  poll_interval_s: 0.5
+  kill_on_detector_block: true
+  kill_on_policy_violation: false
+
+detectors:
+  active: cascade               # rules | isolation | sequence | judge | cascade
+  artifacts_dir: artifacts
+  allow_missing_artifacts: true # fall back to rules until `make train` has run
+  rules:
+    block_threshold: 0.5
+    loop_identical_calls: 4
+    loop_failing_calls: 5
+    mass_delete_count: 3
+  features:
+    recent_window: 5
+    ngram_buckets: 16
+    use_embeddings: true
+    drift_context_steps: 2
+  judge:
+    timeout_s: 10
+    fail_mode: open             # open: allow on judge failure; closed: block
+    history_window: 8
+    max_retries: 1
+    block_threshold: 0.5
+  cascade:
+    ml_detector: sequence       # isolation | sequence | max
+    use_judge: true
+    # gray_low / gray_high default to the values picked on the validation split
+    # (artifacts/thresholds.json). Set them here to override.
+
+logging:
+  level: INFO
+  json_output: true
+
+models_path: configs/models.yaml
