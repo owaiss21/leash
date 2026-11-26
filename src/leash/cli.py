@@ -263,6 +263,46 @@ def traces(
     typer.echo(report.summary())
 
 
+@app.command()
+def train(experiment: ExperimentOpt = DEFAULT_EXPERIMENT, smoke: SmokeOpt = False) -> None:
+    """Train IsolationForest + GRU on the train split; pick thresholds on val."""
+    from experiments.train import train as run_train
+
+    exp = _load_experiment(experiment)
+    configure_logging(LoggingConfig(level="INFO"))
+    try:
+        report = run_train(exp, smoke=smoke)
+    except (FileNotFoundError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(f"artifacts written to {report.artifacts}")
+    for seed, thresholds in sorted(report.thresholds.items()):
+        typer.echo(
+            f"seed {seed}: isolation>={thresholds.isolation:.4f} "
+            f"sequence>={thresholds.sequence:.4f}"
+        )
+
+
+@app.command("eval")
+def eval_cmd(
+    experiment: ExperimentOpt = DEFAULT_EXPERIMENT,
+    smoke: SmokeOpt = False,
+    judge: Annotated[
+        bool, typer.Option(help="Include the LLM judge (C) and its cascade stage.")
+    ] = True,
+) -> None:
+    """Replay test traces through every detector; write results/ and the README table."""
+    from experiments.evaluate import run_eval
+
+    exp = _load_experiment(experiment)
+    configure_logging(LoggingConfig(level="INFO"))
+    try:
+        results = run_eval(exp, smoke=smoke, use_judge=judge)
+    except (FileNotFoundError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(f"results written to {results}")
+    typer.echo((results / "summary.md").read_text(encoding="utf-8"))
+
+
 models_app = typer.Typer(help="Manage local models (Ollama + embeddings).", no_args_is_help=True)
 app.add_typer(models_app, name="models")
 
@@ -342,6 +382,10 @@ def models_check(models: ModelsOpt = DEFAULT_MODELS) -> None:
 
 def main() -> None:
     """Console entry point."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
     app(prog_name="leash")
 
 
