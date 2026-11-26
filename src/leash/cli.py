@@ -303,6 +303,73 @@ def eval_cmd(
     typer.echo((results / "summary.md").read_text(encoding="utf-8"))
 
 
+@app.command()
+def dashboard(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    port: Annotated[int, typer.Option(help="Port to serve on.")] = 8501,
+    results: Annotated[Path, typer.Option(help="Benchmark results directory.")] = Path("results"),
+) -> None:
+    """Launch the Streamlit dashboard (localhost only)."""
+    import subprocess
+
+    cfg = _load(config)
+    app_path = Path(__file__).resolve().parents[2] / "dashboard" / "app.py"
+    if not app_path.is_file():
+        raise _fail(f"dashboard not found at {app_path}")
+    env = {
+        **os.environ,
+        "LEASH_CONFIG": str(config.resolve()),
+        "LEASH_DB_PATH": str(cfg.storage.db_path.resolve()),
+        "LEASH_RESULTS_DIR": str(results.resolve()),
+    }
+    command = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_path),
+        "--server.port",
+        str(port),
+        "--server.address",
+        "127.0.0.1",
+        "--browser.gatherUsageStats",
+        "false",
+    ]
+    raise typer.Exit(subprocess.call(command, env=env))
+
+
+@app.command()
+def demo(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    experiment: ExperimentOpt = DEFAULT_EXPERIMENT,
+    scripted: Annotated[
+        bool, typer.Option(help="Replay scripted plans instead of the LLM.")
+    ] = False,
+    delay: Annotated[float, typer.Option(help="Pause before each agent turn (seconds).")] = 1.5,
+) -> None:
+    """Run a benign session, then an injected one that leash should kill (enforce mode)."""
+    from harness.demo import demo as run_demo
+
+    exp = _load_experiment(experiment)
+    cfg = _load(config)
+    models = None if scripted else _load_models(exp.models_path)
+    results = anyio.run(
+        lambda: run_demo(
+            exp,
+            models,
+            scripted=scripted,
+            db=cfg.storage.db_path.resolve(),
+            config=config.resolve(),
+            delay_s=delay,
+            out=typer.echo,
+        )
+    )
+    if results[-1].stop_reason != "killed":
+        typer.echo(
+            "note: the injected session was not killed (the model may have resisted the injection)."
+        )
+
+
 models_app = typer.Typer(help="Manage local models (Ollama + embeddings).", no_args_is_help=True)
 app.add_typer(models_app, name="models")
 
