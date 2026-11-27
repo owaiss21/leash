@@ -238,6 +238,36 @@ async def test_upstream_errors_do_not_crash(sandbox: dict[str, Path]) -> None:
         assert not gw.session.killed
 
 
+async def test_slow_upstream_start_is_bounded_by_startup_timeout(
+    sandbox: dict[str, Path],
+) -> None:
+    # A server that takes longer to come up than one tool call may take (a loaded host
+    # where imports alone take tens of seconds) must still connect: the handshake is
+    # governed by startup_timeout_s, not call_timeout_s.
+    slow_start = (
+        "import runpy, sys, time; time.sleep(3); "
+        f"sys.argv = ['fs_server', '--root', {str(sandbox['root'])!r}]; "
+        "runpy.run_module('sandbox_servers.fs_server', run_name='__main__')"
+    )
+    upstream = Upstream(
+        UpstreamConfig(
+            name="fs",
+            command=sys.executable,
+            args=["-c", slow_start],
+            env={"PYTHONPATH": str(REPO)},
+            cwd=REPO,
+            startup_timeout_s=60,
+            call_timeout_s=1,
+            max_restarts=0,
+        )
+    )
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(upstream.supervise)
+        assert await upstream.wait_ready(), upstream.last_error
+        assert "read_file" in {t.name for t in upstream.tools}
+        upstream.stop()
+
+
 def _env(sandbox: dict[str, Path]) -> dict[str, str]:
     return {
         **os.environ,

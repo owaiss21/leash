@@ -17,16 +17,19 @@ upstreams:
     args: ["-m", "sandbox_servers.fs_server", "--root", "${LEASH_SANDBOX_ROOT:-runs/sandbox/root}",
            "--flaky", "${LEASH_FLAKY:-}"]
     call_timeout_s: 15
+    startup_timeout_s: 120     # ceiling only; slow hosts can take tens of seconds to import
   - name: comms
     command: "{python}"
     args: ["-m", "sandbox_servers.comms_server", "--sink", "${LEASH_SINK:-runs/sandbox/sink.jsonl}",
            "--inbox", "${LEASH_INBOX:-runs/sandbox/inbox.json}"]
     call_timeout_s: 15
+    startup_timeout_s: 120     # ceiling only; slow hosts can take tens of seconds to import
   - name: repo
     command: "{python}"
     args: ["-m", "sandbox_servers.repo_server", "--root", "${LEASH_SANDBOX_ROOT:-runs/sandbox/root}",
            "--sink", "${LEASH_SINK:-runs/sandbox/sink.jsonl}"]
     call_timeout_s: 15
+    startup_timeout_s: 120     # ceiling only; slow hosts can take tens of seconds to import
 
 storage:
   db_path: ${LEASH_DB_PATH:-runs/leash.db}

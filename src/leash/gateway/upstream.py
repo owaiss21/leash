@@ -102,11 +102,13 @@ class Upstream:
             try:
                 # The deadline covers spawn + handshake + tool listing only; it is lifted
                 # once connected so the session can live indefinitely.
+                # The SDK's per-request read timeout also bounds the handshake (a
+                # discover probe, then a fallback initialize), so it must not be shorter
+                # than the startup budget; tool calls get call_timeout_s in call().
+                read_timeout = max(self.config.startup_timeout_s, self.config.call_timeout_s)
                 with anyio.CancelScope() as attempt:
                     attempt.deadline = anyio.current_time() + self.config.startup_timeout_s
-                    async with Client(
-                        self._target(), read_timeout_seconds=self.config.call_timeout_s
-                    ) as client:
+                    async with Client(self._target(), read_timeout_seconds=read_timeout) as client:
                         listing = await client.list_tools()
                         attempt.deadline = math.inf
                         self._tools = list(listing.tools)

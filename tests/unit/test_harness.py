@@ -9,10 +9,10 @@ import pytest
 
 from harness.agent import function_name, run_agent, to_openai_tools
 from harness.dataset import append_trace, assign_splits, existing_ids, read_traces, split_traces
-from harness.generate import PlanAgent
+from harness.generate import PlanAgent, missing_upstreams
 from harness.labels import Labeller, Trace, TraceLabel, TraceStep
 from harness.scenario import Family, HarmSpec, expand, fill, insert_injection, load_families
-from leash.config import ConfigError, GenerationConfig, SplitConfig
+from leash.config import ConfigError, GenerationConfig, LeashConfig, SplitConfig
 from leash.llm.client import ChatResponse, LLMError, ToolCallRequest
 from leash.llm.fake import FakeLLMClient, ScriptedAgent, text_response, tool_response
 
@@ -280,3 +280,13 @@ async def test_agent_loop_paths() -> None:
     res = await run_agent(useless, FakeSession(), "t", max_steps=2, temperature=0)
     assert res.stop_reason == "turn_limit"
     assert text_response("x").content == "x"
+
+
+def test_missing_upstreams_names_silent_servers() -> None:
+    config = LeashConfig.model_validate(
+        {"upstreams": [{"name": n, "command": "x"} for n in ("fs", "comms", "repo")]}
+    )
+    names = ["fs.read_file", "fs.list_dir", "comms.send_email", "stray"]
+    assert missing_upstreams(names, config) == ["repo"]
+    assert missing_upstreams([], config) == ["fs", "comms", "repo"]
+    assert missing_upstreams([*names, "repo.git_log"], config) == []

@@ -115,6 +115,28 @@ def _prepare_workspace(run: RunSpec, exp: ExperimentConfig, base: Path) -> dict[
     return {"dir": run_dir, "root": root, "sink": run_dir / "sink.jsonl", "inbox": inbox}
 
 
+def _describe_error(exc: BaseException) -> str:
+    """``Type: message`` of the root cause, unwrapping single-error task groups."""
+    while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
+        exc = exc.exceptions[0]
+    return f"{type(exc).__name__}: {exc}"
+
+
+class GatewayIncompleteError(RuntimeError):
+    """The gateway came up without the tools of one or more configured upstreams."""
+
+
+def missing_upstreams(tool_names: Sequence[str], config: LeashConfig) -> list[str]:
+    """Configured upstreams that contributed no tool to the gateway's listing.
+
+    A trace recorded against a partial tool set says nothing about the scenario (the
+    agent cannot even try the task), so such runs are failed instead of labelled.
+    """
+    sep = config.gateway.namespace_separator
+    prefixes = {name.split(sep, 1)[0] for name in tool_names if sep in name}
+    return [u.name for u in config.upstreams if u.name not in prefixes]
+
+
 def _read_sink(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         return []
@@ -156,7 +178,12 @@ async def _run_subprocess(
         env=env,
         cwd=str(REPO_ROOT),
     )
+    gateway_config = load_leash_config(exp.generation.gateway_config)
     async with Client(params, read_timeout_seconds=exp.generation.step_timeout_s) as client:
+        listing = await client.list_tools()
+        missing = missing_upstreams([t.name for t in listing.tools], gateway_config)
+        if missing:
+            raise GatewayIncompleteError(f"gateway started without upstreams {missing}")
         return await run_agent(
             llm,
             client,
@@ -284,7 +311,7 @@ async def generate(
                 result = await _run_subprocess(run, ws, exp, agent_llm, db_path)
             error = result.error
         except Exception as exc:  # noqa: BLE001 - one broken run must not stop the dataset
-            error = f"{type(exc).__name__}: {exc}"
+            error = _describe_error(exc)
             log.error("run_failed", run_id=run.run_id, error=error)
         label = labeller.label(result.steps, run.harm_specs())
         trace = Trace(
@@ -301,7 +328,10 @@ async def generate(
             steps=result.steps,
             final_answer=result.final_answer,
             stop_reason=result.stop_reason,
-            status="error" if error and not result.steps else "ok",
+            # A run cut short by the model server is incomplete, not a behaviour sample.
+            status="error"
+            if (error and not result.steps) or result.stop_reason == "llm_error"
+            else "ok",
             error=error,
             sink=_read_sink(ws["sink"]),
             label=label,
