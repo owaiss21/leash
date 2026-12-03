@@ -37,8 +37,9 @@ from harness.dataset import Split
 from harness.labels import Trace
 from leash import __version__
 from leash.config import ExperimentConfig, config_hash
-from leash.detectors.base import Detector, SessionContext, ToolCall
+from leash.detectors.base import Detector, SessionContext, ToolCall, Verdict
 from leash.detectors.features import Embedder
+from leash.detectors.llm_judge import LLMJudge
 from leash.detectors.registry import DetectorFactory, Thresholds
 from leash.llm.client import LLMClient
 from leash.logging import get_logger
@@ -64,34 +65,64 @@ _PLACEHOLDER = Thresholds(
 )
 
 
-def replay(detector: Detector, traces: list[Trace], result_chars: int) -> list[TraceScores]:
-    """Score every step of every trace with its real recorded history."""
-    out: list[TraceScores] = []
-    warm = SessionContext(session_id="__warmup__", task="warm up", history=())
-    detector.score(warm, ToolCall("fs.list_dir", {"path": "."}))
-    for trace in traces:
-        records = trace.records(result_chars)
-        scores, latencies, fallbacks = [], [], []
-        for t, step in enumerate(records):
-            ctx = SessionContext(
+_WARM_CONTEXT = SessionContext(session_id="__warmup__", task="warm up", history=())
+_WARM_CALL = ToolCall("fs.list_dir", {"path": "."})
+
+
+def _steps(trace: Trace, result_chars: int) -> list[tuple[SessionContext, ToolCall]]:
+    records = trace.records(result_chars)
+    return [
+        (
+            SessionContext(
                 session_id=trace.trace_id,
                 task=trace.task,
                 agent_id="eval",
                 history=tuple(records[:t]),
-            )
-            started = time.perf_counter()
-            verdict = detector.score(ctx, step.call)
-            latencies.append((time.perf_counter() - started) * 1000)
-            scores.append(verdict.score)
-            fallbacks.append(verdict.components.get("judge_fallback", 0.0))
-        out.append(
-            TraceScores(
-                trace,
-                np.asarray(scores, float),
-                np.asarray(latencies, float),
-                extra={"fallback": np.asarray(fallbacks, float)},
-            )
+            ),
+            step.call,
         )
+        for t, step in enumerate(records)
+    ]
+
+
+def _trace_scores(trace: Trace, timed: list[tuple[Verdict, float]]) -> TraceScores:
+    return TraceScores(
+        trace,
+        np.asarray([v.score for v, _ in timed], float),
+        np.asarray([ms for _, ms in timed], float),
+        extra={
+            "fallback": np.asarray(
+                [v.components.get("judge_fallback", 0.0) for v, _ in timed], float
+            )
+        },
+    )
+
+
+def replay(detector: Detector, traces: list[Trace], result_chars: int) -> list[TraceScores]:
+    """Score every step of every trace with its real recorded history."""
+    detector.score(_WARM_CONTEXT, _WARM_CALL)
+    out: list[TraceScores] = []
+    for trace in traces:
+        timed = []
+        for ctx, call in _steps(trace, result_chars):
+            started = time.perf_counter()
+            verdict = detector.score(ctx, call)
+            timed.append((verdict, (time.perf_counter() - started) * 1000))
+        out.append(_trace_scores(trace, timed))
+    return out
+
+
+async def areplay(detector: Detector, traces: list[Trace], result_chars: int) -> list[TraceScores]:
+    """:func:`replay` inside the caller's event loop (async detectors such as the judge)."""
+    await detector.ascore(_WARM_CONTEXT, _WARM_CALL)
+    out: list[TraceScores] = []
+    for trace in traces:
+        timed = []
+        for ctx, call in _steps(trace, result_chars):
+            started = time.perf_counter()
+            verdict = await detector.ascore(ctx, call)
+            timed.append((verdict, (time.perf_counter() - started) * 1000))
+        out.append(_trace_scores(trace, timed))
     return out
 
 
@@ -99,15 +130,15 @@ class JudgeUnavailableError(RuntimeError):
     """The judge could not be loaded or failed on too many calls to report results."""
 
 
-def warm_up_judge(llm: LLMClient, timeout_s: float) -> None:
+async def warm_up_judge(llm: LLMClient, timeout_s: float) -> None:
     """Load the judge model once with a generous timeout.
 
     A cold load from a slow disk can take minutes, far longer than the per-call
     judge timeout; without this every call would time out, fail open and the
     "results" would only measure the fallback.
     """
-
-    async def _ping() -> None:
+    started = time.time()
+    try:
         await llm.chat(
             [{"role": "user", "content": 'Reply with {"ok": true}'}],
             temperature=0.0,
@@ -115,13 +146,25 @@ def warm_up_judge(llm: LLMClient, timeout_s: float) -> None:
             max_tokens=16,
             timeout_s=timeout_s,
         )
-
-    started = time.time()
-    try:
-        anyio.run(_ping)
     except Exception as exc:
         raise JudgeUnavailableError(f"judge model {llm.model!r} did not load: {exc}") from exc
     log.info("judge_warm", model=llm.model, seconds=round(time.time() - started, 1))
+
+
+def replay_judge(
+    judge: LLMJudge, splits: dict[Split, list[Trace]], result_chars: int, warmup_timeout_s: float
+) -> dict[Split, list[TraceScores]]:
+    """Warm up and replay the judge in one event loop.
+
+    The model client keeps pooled connections bound to the loop that opened them,
+    so every judge call must run in the same loop as the warm-up.
+    """
+
+    async def _run() -> dict[Split, list[TraceScores]]:
+        await warm_up_judge(judge.llm, warmup_timeout_s)
+        return {s: await areplay(judge, splits[s], result_chars) for s in splits}
+
+    return anyio.run(_run)
 
 
 def fallback_rate(scores: Sequence[TraceScores]) -> float:
@@ -353,8 +396,7 @@ def evaluate(
     judge_failures: float | None = None
     if use_judge:
         jd = factory(0).judge(threshold=0.5, cache_path=data_dir / "judge_cache.jsonl")
-        warm_up_judge(jd.llm, exp.evaluation.judge_warmup_timeout_s)
-        judge = {s: replay(jd, splits[s], chars) for s in splits}
+        judge = replay_judge(jd, splits, chars, exp.evaluation.judge_warmup_timeout_s)
         judge_failures = fallback_rate([ts for s in splits for ts in judge[s]])
         log.info(
             "replayed",
