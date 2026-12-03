@@ -89,6 +89,21 @@ make train            # IsolationForest + GRU x 3 seeds, thresholds on val
 make eval             # replay, metrics, plots, README table
 ```
 
+Or run everything with `make pipeline` (`scripts/pipeline.sh`). It is safe to
+re-run at any point: finished stages are skipped, generation skips saved traces,
+evaluation reuses cached judge answers, and each stage is retried before the
+pipeline gives up. A lock keeps two runs from overlapping. On a machine that may
+reboot mid-run, a user crontab entry resumes it automatically:
+
+```cron
+@reboot cd /path/to/leash && mkdir -p runs/pipeline && scripts/pipeline.sh >> runs/pipeline/pipeline.log 2>&1
+```
+
+Evaluation loads the judge model once with a long timeout before replaying (a cold
+load from disk can take minutes) and aborts if more than
+`evaluation.max_judge_failure_rate` of judge calls fail, so judge and cascade
+numbers never silently measure the fail-open fallback.
+
 `results/metrics.json` records model names, library versions, GPU, dataset hash,
 config hash, seeds and chosen thresholds. `make report` rebuilds the markdown and
 plots from it.

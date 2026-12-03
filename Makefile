@@ -7,7 +7,7 @@ EXPERIMENT ?= configs/experiment.yaml
 UV_RUN := uv run --no-sync
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-gpu models traces train eval report \
+.PHONY: help setup lint format typecheck test test-gpu models traces train eval pipeline report \
         dashboard demo smoke docker changelog assets clean
 
 help: ## Show this help
@@ -45,6 +45,9 @@ train: ## Train IsolationForest + GRU on the train split, pick thresholds on val
 
 eval: ## Replay test traces through every detector and write results/ + README table
 	$(UV_RUN) leash eval --experiment $(EXPERIMENT)
+
+pipeline: ## traces -> retry -> train -> eval; resumable, skips finished stages
+	EXPERIMENT=$(EXPERIMENT) scripts/pipeline.sh
 
 report: ## Rebuild results/ markdown, plots and README table from results/metrics.json
 	$(UV_RUN) python -m experiments.report
