@@ -28,6 +28,7 @@
 - check the judge model for a JSON verdict instead of tool calls (`362a37d`)
 - **gateway:** bound upstream handshake by startup timeout (`1c0449f`)
 - **eval:** load the judge before replay and refuse fail-open results (`49243be`)
+- **eval:** replay the judge in a single event loop (`cbc775f`)
 
 ### Performance
 
@@ -40,6 +41,7 @@
 - add rendered workflow walkthrough GIF and overview image (`77a92e4`)
 - regenerate changelog (`1793048`)
 - regenerate changelog (`913a4dc`)
+- regenerate changelog (`87b1c1e`)
 
 ### Build
 
