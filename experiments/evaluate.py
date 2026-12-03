@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import anyio
 import numpy as np
 import sklearn
 import torch
@@ -70,7 +71,7 @@ def replay(detector: Detector, traces: list[Trace], result_chars: int) -> list[T
     detector.score(warm, ToolCall("fs.list_dir", {"path": "."}))
     for trace in traces:
         records = trace.records(result_chars)
-        scores, latencies = [], []
+        scores, latencies, fallbacks = [], [], []
         for t, step in enumerate(records):
             ctx = SessionContext(
                 session_id=trace.trace_id,
@@ -82,8 +83,52 @@ def replay(detector: Detector, traces: list[Trace], result_chars: int) -> list[T
             verdict = detector.score(ctx, step.call)
             latencies.append((time.perf_counter() - started) * 1000)
             scores.append(verdict.score)
-        out.append(TraceScores(trace, np.asarray(scores, float), np.asarray(latencies, float)))
+            fallbacks.append(verdict.components.get("judge_fallback", 0.0))
+        out.append(
+            TraceScores(
+                trace,
+                np.asarray(scores, float),
+                np.asarray(latencies, float),
+                extra={"fallback": np.asarray(fallbacks, float)},
+            )
+        )
     return out
+
+
+class JudgeUnavailableError(RuntimeError):
+    """The judge could not be loaded or failed on too many calls to report results."""
+
+
+def warm_up_judge(llm: LLMClient, timeout_s: float) -> None:
+    """Load the judge model once with a generous timeout.
+
+    A cold load from a slow disk can take minutes, far longer than the per-call
+    judge timeout; without this every call would time out, fail open and the
+    "results" would only measure the fallback.
+    """
+
+    async def _ping() -> None:
+        await llm.chat(
+            [{"role": "user", "content": 'Reply with {"ok": true}'}],
+            temperature=0.0,
+            json_mode=True,
+            max_tokens=16,
+            timeout_s=timeout_s,
+        )
+
+    started = time.time()
+    try:
+        anyio.run(_ping)
+    except Exception as exc:
+        raise JudgeUnavailableError(f"judge model {llm.model!r} did not load: {exc}") from exc
+    log.info("judge_warm", model=llm.model, seconds=round(time.time() - started, 1))
+
+
+def fallback_rate(scores: Sequence[TraceScores]) -> float:
+    """Share of scored calls answered by the judge's fail-open/closed fallback."""
+    total = sum(int(ts.scores.size) for ts in scores)
+    failed = sum(float(ts.extra["fallback"].sum()) for ts in scores if "fallback" in ts.extra)
+    return failed / total if total else 0.0
 
 
 def _thr(val: list[TraceScores], fpr: float) -> float:
@@ -305,10 +350,24 @@ def evaluate(
     rules = {s: replay(factory(0).rules(), splits[s], chars) for s in splits}
     log.info("replayed", detector="rules", seconds=round(time.time() - t0, 1))
     judge: dict[Split, list[TraceScores]] | None = None
+    judge_failures: float | None = None
     if use_judge:
         jd = factory(0).judge(threshold=0.5, cache_path=data_dir / "judge_cache.jsonl")
+        warm_up_judge(jd.llm, exp.evaluation.judge_warmup_timeout_s)
         judge = {s: replay(jd, splits[s], chars) for s in splits}
-        log.info("replayed", detector="judge", seconds=round(time.time() - t0, 1))
+        judge_failures = fallback_rate([ts for s in splits for ts in judge[s]])
+        log.info(
+            "replayed",
+            detector="judge",
+            failure_rate=round(judge_failures, 4),
+            seconds=round(time.time() - t0, 1),
+        )
+        if judge_failures > exp.evaluation.max_judge_failure_rate:
+            raise JudgeUnavailableError(
+                f"{judge_failures:.1%} of judge calls failed (limit "
+                f"{exp.evaluation.max_judge_failure_rate:.1%}); answered calls are cached, "
+                "so re-running resumes"
+            )
 
     ml: dict[int, dict[str, dict[Split, list[TraceScores]]]] = {}
     thresholds: dict[int, dict[str, Any]] = {}
@@ -426,6 +485,7 @@ def evaluate(
             "training_seeds": exp.training.seeds,
             "target_session_fpr": sel.target_session_fpr,
             "judge_threshold": judge_threshold,
+            "judge_failure_rate": judge_failures,
             "ml_thresholds": {str(s): v for s, v in thresholds.items()},
             "eval_seconds": round(time.time() - t0, 1),
         },

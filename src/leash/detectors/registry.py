@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from leash.config import DetectorName, LeashConfig, ModelsConfig, load_models_config
 from leash.detectors.base import Detector
@@ -26,6 +26,9 @@ from leash.detectors.features import (
 from leash.detectors.rules import RulesDetector
 from leash.llm.client import LLMClient, OpenAICompatClient
 from leash.logging import get_logger
+
+if TYPE_CHECKING:
+    from leash.detectors.llm_judge import LLMJudge
 
 log = get_logger(__name__)
 
@@ -187,7 +190,7 @@ class DetectorFactory:
         t = self.thresholds.sequence if threshold is None else threshold
         return SequenceDetector(SequenceModel.load(path), self.cache, t)
 
-    def judge(self, threshold: float | None = None, cache_path: Path | None = None) -> Detector:
+    def judge(self, threshold: float | None = None, cache_path: Path | None = None) -> LLMJudge:
         """Detector C."""
         from leash.detectors.llm_judge import JudgeCache, LLMJudge
 

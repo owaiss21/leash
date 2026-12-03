@@ -495,6 +495,17 @@ class EvalConfig(_Strict):
     bootstrap_samples: int = Field(default=1000, gt=0)
     ci_level: float = Field(default=0.95, gt=0, lt=1)
     thresholds: ThresholdSelection = ThresholdSelection()
+    judge_warmup_timeout_s: float = Field(
+        default=600.0,
+        gt=0,
+        description="Budget for loading the judge model before replay (cold loads are slow).",
+    )
+    max_judge_failure_rate: float = Field(
+        default=0.02,
+        ge=0,
+        le=1,
+        description="Abort if more judge calls than this fail; fail-open scores are not results.",
+    )
     results_dir: Path = Path("results")
     readme_path: Path = Path("README.md")
 

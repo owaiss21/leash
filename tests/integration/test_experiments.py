@@ -5,12 +5,15 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from typer.testing import CliRunner
 
-from experiments.evaluate import run_eval
+from experiments.evaluate import JudgeUnavailableError, run_eval
 from experiments.report import README_END, README_START, inject_readme, write_reports
 from experiments.train import train
 from leash.detectors.registry import Thresholds
+from leash.llm.client import ChatResponse, LLMError
+from leash.llm.fake import FakeLLMClient, text_response
 
 
 def test_train_evaluate_report(smoke_dataset: Any) -> None:
@@ -59,6 +62,27 @@ def test_train_evaluate_report(smoke_dataset: Any) -> None:
     nj = json.loads((no_judge / "metrics.json").read_text(encoding="utf-8"))
     assert "judge" not in nj["detectors"]
     assert nj["detectors"]["cascade"]["uses_judge"] is False
+    assert doc["meta"]["judge_failure_rate"] == 0.0
+
+    # A judge that never loads stops the evaluation before any replay.
+    def down(messages: Any, tools: Any) -> ChatResponse:
+        raise LLMError("connection refused")
+
+    with pytest.raises(JudgeUnavailableError, match="did not load"):
+        run_eval(exp, smoke=True, judge_llm=FakeLLMClient(down, model_name="down-judge"))
+
+    # A judge that loads but then fails (timeouts) would only measure its fallback.
+    calls = 0
+
+    def flaky(messages: Any, tools: Any) -> ChatResponse:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return text_response('{"ok": true}')
+        raise LLMError("Request timed out.")
+
+    with pytest.raises(JudgeUnavailableError, match="of judge calls failed"):
+        run_eval(exp, smoke=True, judge_llm=FakeLLMClient(flaky, model_name="flaky-judge"))
 
 
 def test_cli_train_eval_smoke(smoke_dataset: Any, tmp_path: Any) -> None:
