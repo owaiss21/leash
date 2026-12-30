@@ -143,9 +143,8 @@ trace with its recorded history and then applying "stop at first block" gives th
 same outcome as a live replay that stops early, and also yields call-level FPR.
 
 ### D23. Models used for the benchmark run
-The benchmark server's disk was 98% full and shared with other work, so pulling the
-planned `qwen3:14b` + `qwen3:8b` (about 14 GB) was not acceptable. The run uses
-models already installed there: agent `qwen3.5:9b` (verified: well-formed tool
+The planned `qwen3:14b` + `qwen3:8b` pair needs about 14 GB of downloads. The run
+uses smaller models instead: agent `qwen3.5:9b` (verified: well-formed tool
 calls, about 3 s per warm turn with its reasoning channel) and judge
 `qwen2.5:7b-instruct-q4_K_M` (verified tool calling and JSON output). The
 Qwen3-only `/no_think` suffix is dropped. This supersedes the defaults in D8;
